@@ -152,8 +152,8 @@ body{
 .pad{position:relative; height:clamp(20px, 3.4vw, 34px); border-radius:3px; background:rgba(123,61,255,.16); border:1px solid rgba(123,61,255,.5);
   transition:background .06s, box-shadow .06s, transform .06s}
 .seq .pad.step{border-color:rgba(164,255,44,.8); box-shadow:0 0 10px rgba(164,255,44,.35)}
-.seq .kick-row .pad.on{background:var(--green); box-shadow:0 0 18px rgba(164,255,44,.85); transform:scaleY(1.12)}
-.seq .snare-row .pad.on{background:var(--magenta); box-shadow:0 0 18px rgba(255,63,209,.85); transform:scaleY(1.12)}
+.seq.kick-row .pad.on{background:var(--green); box-shadow:0 0 18px rgba(164,255,44,.85); transform:scaleY(1.12)}
+.seq.snare-row .pad.on{background:var(--magenta); box-shadow:0 0 18px rgba(255,63,209,.85); transform:scaleY(1.12)}
 .drum-stat{display:flex; justify-content:space-between; font-family:'VT323',monospace; font-size:15px; color:var(--dim); letter-spacing:.06em}
 .drum-stat b{color:var(--green); font-weight:400}
 
@@ -239,6 +239,28 @@ body{
   *{animation-duration:.001s !important; animation-iteration-count:1 !important}
   .grid{animation:none}
 }
+/* Bound mobile paint surfaces: no animated blur or perspective textures. */
+@media (pointer: coarse), (max-width: 860px), (prefers-reduced-motion: reduce){
+  .win,.dock{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .win{background:linear-gradient(#110834e8,#08031ce8)}
+  .dock{background:#050210f5}
+  .scan,.vignette{display:none}
+  .star{animation:none}
+  .wordmark::after{mix-blend-mode:normal}
+  .wm-yodel{transition:none;text-shadow:3px 0 #ff3fd1bb,-3px 0 #4be8ff99,0 4px #0008}
+  .yodel-portrait{transition:none;box-shadow:0 0 18px #a4ff2c66}
+  .bass-cone{transition:none}
+  .bass-glow,.sun,.boot-goat,.yodel-portrait img,#shaker.drop-flash{filter:none}
+  .bass-rig{border-radius:50%;box-shadow:0 0 26px #7b3dffad}
+  .sun{opacity:calc(.72 + var(--m) * .28)}
+  .grid-wrap{perspective:none;-webkit-mask:none;mask:none}
+  .grid{inset:0;animation:none;transform:none;background:
+    repeating-conic-gradient(from 0deg at 50% -40%,#915aff70 0deg .18deg,transparent .18deg 9deg),
+    repeating-linear-gradient(#915aff70 0 1px,transparent 1px 36px)}
+  #app.glitch::after{content:'';position:fixed;inset:0;z-index:28;pointer-events:none;background:#ffecff2b;animation:lite-flash .35s ease-out forwards}
+}
+@keyframes lite-flash{to{opacity:0}}
+@media (prefers-reduced-motion: reduce){#app.glitch::after{display:none}}
 </style>
 </head>
 <body>
@@ -370,7 +392,7 @@ body{
     </div>
   </div>
 
-  <audio id="audio" src="song.mp3" preload="auto"></audio>
+  <audio id="audio" src="song.mp3" playsinline preload="metadata"></audio>
 </div>
 <script>window.YODEL_DATA = {
 meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164, "drops": [35.5, 63.0, 80.5, 96.5, 121.5, 146.0, 168.5, 204.5, 235.0, 262.5, 286.0, 304.5, 329.0, 360.5, 397.5, 414.5, 433.0, 463.0]},
@@ -404,7 +426,9 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
   var seekFg = document.getElementById('seek-fg');
   var marksEl = document.getElementById('seek-marks');
   var root = document.documentElement;
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motion = matchMedia('(prefers-reduced-motion: reduce)');
+  var budget = matchMedia('(pointer: coarse), (max-width: 860px), (prefers-reduced-motion: reduce)');
+  function pixelRatio(){ return Math.min(budget.matches ? 1.25 : 2, window.devicePixelRatio || 1); }
 
   function fmt(t){ t = Math.max(0, Math.min(DUR, t||0)); var m = Math.floor(t/60), s = Math.floor(t%60); return (m<10?'0':'')+m+':'+(s<10?'0':'')+s; }
   timeDur.textContent = fmt(DUR);
@@ -432,11 +456,13 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
   /* ---------- progress waveform ---------- */
   var bg = document.getElementById('wav-bg'), fg = document.getElementById('wav-fg');
   function drawWave(cv, style){
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = pixelRatio();
     var w = seek.clientWidth, h = seek.clientHeight;
-    cv.width = Math.max(1, Math.floor(w * dpr)); cv.height = Math.max(1, Math.floor(h * dpr));
+    var width = Math.max(1, Math.floor(w * dpr)), height = Math.max(1, Math.floor(h * dpr));
+    if (cv.width === width && cv.height === height && cv.style.width) return;
+    cv.width = width; cv.height = height;
     cv.style.width = w + 'px'; cv.style.height = h + 'px';
-    var ctx = cv.getContext('2d'); ctx.clearRect(0,0,cv.width,cv.height);
+    var ctx = cv.getContext('2d'); if (!ctx) return; ctx.clearRect(0,0,cv.width,cv.height);
     var n = A.mix.length, bars = Math.max(40, Math.floor(w / 3));
     var bw = cv.width / bars, mid = cv.height * 0.56, amp = cv.height * 0.42;
     for (var i=0;i<bars;i++){
@@ -448,8 +474,7 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
     }
   }
   function redrawWaves(){ drawWave(bg, 'bg'); drawWave(fg, 'fg'); fg.style.width = seek.clientWidth + 'px'; }
-  redrawWaves();
-  window.addEventListener('resize', function(){ redrawWaves(); sizeCanvas(document.getElementById('yodel-canvas')); sizeCanvas(document.getElementById('synth-canvas')); });
+
 
   /* ---------- marks ---------- */
   (function(){
@@ -472,20 +497,36 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
   /* ---------- canvases ---------- */
   function sizeCanvas(cv){
     var r = cv.getBoundingClientRect();
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = pixelRatio();
     var w = Math.max(50, r.width), h = Math.max(50, r.height);
     if (cv.width !== Math.floor(w*dpr) || cv.height !== Math.floor(h*dpr)){ cv.width = Math.floor(w*dpr); cv.height = Math.floor(h*dpr); }
-    return { w: cv.width, h: cv.height };
+
   }
   var ycv = document.getElementById('yodel-canvas'), yctx = ycv.getContext('2d');
   var scv = document.getElementById('synth-canvas'), sctx = scv.getContext('2d');
-  sizeCanvas(ycv); sizeCanvas(scv);
+  function resize(){ redrawWaves(); sizeCanvas(ycv); sizeCanvas(scv); }
+  resize();
+  window.addEventListener('resize', resize);
+  if (budget.addEventListener) budget.addEventListener('change', resize);
+  else budget.addListener(resize);
+  if (document.fonts) document.fonts.ready.then(resize);
+
+  function glowStroke(ctx, color, radius){
+    ctx.save();
+    if (budget.matches){
+      ctx.globalAlpha = .2; ctx.lineWidth += 6; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore(); ctx.stroke();
+    } else {
+      ctx.shadowColor = color; ctx.shadowBlur = radius; ctx.stroke(); ctx.restore();
+    }
+  }
 
   /* deterministic peaks for the yodel ridge */
   var ridge = []; (function(){ var s = 7; for (var i=0;i<64;i++){ s = (s*16807) % 2147483647; ridge.push(0.35 + (s/2147483647)*0.65); } })();
 
   function drawYodel(v, t){
-    var sz = sizeCanvas(ycv), w = sz.w, h = sz.h;
+    if (!yctx) return;
+    var w = ycv.width, h = ycv.height;
     yctx.clearRect(0,0,w,h);
     var base = h * 0.78, amp = h * 0.52;
     // ridge fill
@@ -513,14 +554,15 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
       if (j === 0) yctx.moveTo(x2, y2); else yctx.lineTo(x2, y2);
     }
     yctx.lineWidth = 2 + v * 3; yctx.strokeStyle = 'rgba(164,255,44,' + (0.55 + v * 0.45) + ')';
-    yctx.shadowColor = '#a4ff2c'; yctx.shadowBlur = 6 + v * 26; yctx.stroke(); yctx.shadowBlur = 0;
+    glowStroke(yctx, '#a4ff2c', 6 + v * 26);
     // baseline
     yctx.beginPath(); yctx.moveTo(0, base); yctx.lineTo(w, base);
     yctx.strokeStyle = 'rgba(123,61,255,.5)'; yctx.lineWidth = 1; yctx.stroke();
   }
 
   function drawSynth(s, t){
-    var sz = sizeCanvas(scv), w = sz.w, h = sz.h;
+    if (!sctx) return;
+    var w = scv.width, h = scv.height;
     sctx.clearRect(0,0,w,h);
     var mid = h * 0.5;
     // grid
@@ -539,8 +581,8 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
                   + Math.sin(u * 5 - t * 4.1) * amp * 0.5;
       if (x === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
     }
-    sctx.lineWidth = 2 + s * 1.6; sctx.strokeStyle = grd; sctx.shadowColor = '#ff3fd1'; sctx.shadowBlur = 6 + s * 22;
-    sctx.stroke(); sctx.shadowBlur = 0;
+    sctx.lineWidth = 2 + s * 1.6; sctx.strokeStyle = grd;
+    glowStroke(sctx, '#ff3fd1', 6 + s * 22);
   }
 
   /* ---------- station element refs ---------- */
@@ -575,6 +617,17 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
   function flashRow(pads){
     for (var i=0;i<pads.length;i++){ (function(p){ p.classList.add('on'); setTimeout(function(){ p.classList.remove('on'); }, 110); })(pads[i]); }
   }
+
+  // WebKit can skip several paints under load. Distinguish seeks from slow frames.
+  function syncCursor(t){
+    last.dropIdx = 0;
+    while (last.dropIdx < drops.length && drops[last.dropIdx].t <= t) last.dropIdx++;
+    frame.lastT = t;
+  }
+  audio.addEventListener('seeking', function(){
+    syncCursor(audio.currentTime);
+    last.kickT = last.snareT = last.bassT = last.noteT = -9;
+  });
 
   function frame(){
     var t = audio.currentTime || 0;
@@ -618,25 +671,21 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
     }
 
     // jump-safe drop cursor: seeking straight past drops should not fire them
-    var tPrev = frame.lastT == null ? -1 : frame.lastT;
-    if (t < tPrev - 0.05 || t - tPrev > 0.6){
-      last.dropIdx = 0;
-      while (last.dropIdx < drops.length && drops[last.dropIdx].t <= t) last.dropIdx++;
-    }
+    if (audio.seeking || frame.lastT == null || t < frame.lastT - .05 || t - frame.lastT > 2) syncCursor(t);
     frame.lastT = t;
 
     // drops
-    if (playing && last.dropIdx < drops.length && t >= drops[last.dropIdx].t && t - tPrev <= 0.6){
+    if (playing && last.dropIdx < drops.length && t >= drops[last.dropIdx].t){
       last.dropIdx++;
-      app.classList.remove('glitch'); void app.offsetWidth; app.classList.add('glitch');
-      if (!reduce) shaker.classList.add('drop-flash');
+      app.classList.add('glitch');
+      if (!motion.matches) shaker.classList.add('drop-flash');
       setTimeout(function(){ app.classList.remove('glitch'); shaker.classList.remove('drop-flash'); }, 420);
       if (bolts){ bolts.setAttribute('opacity', '1'); setTimeout(function(){ bolts.setAttribute('opacity', '0'); }, 180); }
       pulseRings(); pulseRings();
     }
 
     // screen shake
-    if (!reduce && playing){
+    if (!motion.matches && playing){
       var sh = sm.b * sm.b * 2.6 + sm.k * 1.4;
       shaker.style.transform = sh > 0.15 ? 'translate3d(' + ((Math.random()-.5)*sh).toFixed(2) + 'px,' + ((Math.random()-.5)*sh).toFixed(2) + 'px,0)' : '';
     } else shaker.style.transform = '';
@@ -657,9 +706,29 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
     seekFg.style.width = (p * 100) + '%';
     if (!frame.t || tt - frame.t > 0.2){ frame.t = tt; timeCur.textContent = fmt(t); seek.setAttribute('aria-valuenow', Math.round(t)); }
 
-    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+
+  // Sample the audio clock, not a backlog of missed frames after suspension.
+  var raf = null, nextDraw = 0, failed = false;
+  function schedule(){
+    if (bootStarted && !failed && !document.hidden && raf === null) raf = requestAnimationFrame(tick);
+  }
+  function tick(now){
+    raf = null;
+    if (document.hidden) return;
+    if (now + 1 >= nextDraw){
+      var interval = 1000 / (audio.paused ? 10 : budget.matches ? 30 : 60);
+      nextDraw = (now - nextDraw >= interval ? now : nextDraw) + interval;
+      try { frame(); }
+      catch (err){ failed = true; shaker.style.transform = ''; console.warn('Visuals stopped', err); return; }
+    }
+    schedule();
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (raf !== null) cancelAnimationFrame(raf);
+    raf = null; nextDraw = 0; frame.lastT = null;
+    schedule();
+  });
 
   /* ---------- controls ---------- */
   function setPlaying(ui){
@@ -667,12 +736,13 @@ meta: {"duration": 479.424, "fps": 30, "mixFps": 4, "frames": 14382, "bpm": 164,
     playBtn.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
   }
   function start(){
-    boot.classList.add('gone');
+    bootStarted = true; boot.classList.add('gone');
+    schedule();
     audio.play().catch(function(){});
   }
   runBtn.addEventListener('click', start);
   playBtn.addEventListener('click', function(){
-    if (audio.paused){ boot.classList.add('gone'); audio.play().catch(function(){}); } else audio.pause();
+    if (audio.paused) start(); else audio.pause();
   });
   audio.addEventListener('play', function(){ setPlaying(); playBtn.textContent = '❚❚'; });
   audio.addEventListener('pause', function(){ playBtn.textContent = '▶'; });
